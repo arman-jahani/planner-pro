@@ -37,43 +37,35 @@ jobs:
           python3 - << 'PY'
           import os, re
 
-          # 1. Update Gradle wrapper to a compatible version
+          # 1. Update Gradle wrapper
           wrapper_path = 'android/gradle/wrapper/gradle-wrapper.properties'
           if os.path.exists(wrapper_path):
-              with open(wrapper_path) as f:
-                  content = f.read()
+              with open(wrapper_path) as f: content = f.read()
               content = re.sub(
                   r'distributionUrl=.*',
                   'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
                   content
               )
-              with open(wrapper_path, 'w') as f:
-                  f.write(content)
-              print('Updated gradle-wrapper.properties')
+              with open(wrapper_path, 'w') as f: f.write(content)
 
-          # 2. Update Kotlin version in settings.gradle or settings.gradle.kts
+          # 2. Update Kotlin version
           for settings_file in ['android/settings.gradle', 'android/settings.gradle.kts']:
               if os.path.exists(settings_file):
-                  with open(settings_file) as f:
-                      content = f.read()
-                  # Update Kotlin plugin version
+                  with open(settings_file) as f: content = f.read()
                   content = re.sub(
                       r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"',
                       'id "org.jetbrains.kotlin.android" version "1.9.24"',
                       content
                   )
-                  # Also handle Groovy syntax
                   content = re.sub(
                       r"id\s+'org\.jetbrains\.kotlin\.android'\s+version\s+'[^']+'",
                       "id 'org.jetbrains.kotlin.android' version '1.9.24'",
                       content
                   )
-                  with open(settings_file, 'w') as f:
-                      f.write(content)
-                  print(f'Updated Kotlin version in {settings_file}')
+                  with open(settings_file, 'w') as f: f.write(content)
                   break
 
-          # 3. Patch build.gradle / build.gradle.kts for Core Library Desugaring
+          # 3. Patch build.gradle / build.gradle.kts
           if os.path.exists('android/app/build.gradle.kts'):
               p = 'android/app/build.gradle.kts'
               with open(p) as f: c = f.read()
@@ -82,9 +74,11 @@ jobs:
                   'compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
                   c
               )
-              c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              if 'coreLibraryDesugaring' not in c:
+                  c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              if 'multiDexEnabled' not in c:
+                  c = c.replace('defaultConfig {', 'defaultConfig {\n        multiDexEnabled = true')
               with open(p, 'w') as f: f.write(c)
-              print('Patched build.gradle.kts')
           elif os.path.exists('android/app/build.gradle'):
               p = 'android/app/build.gradle'
               with open(p) as f: c = f.read()
@@ -93,11 +87,11 @@ jobs:
                   'compileOptions {\n        coreLibraryDesugaringEnabled true',
                   c
               )
-              c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+              if 'coreLibraryDesugaring' not in c:
+                  c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+              if 'multiDexEnabled' not in c:
+                  c = c.replace('defaultConfig {', 'defaultConfig {\n        multiDexEnabled true')
               with open(p, 'w') as f: f.write(c)
-              print('Patched build.gradle')
-          else:
-              raise FileNotFoundError('No build.gradle or build.gradle.kts found!')
           PY
 
       - name: Patch AndroidManifest
@@ -132,7 +126,7 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --verbose
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
