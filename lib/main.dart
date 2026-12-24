@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -117,6 +117,7 @@ class Task {
 // ===================== NOTIFICATIONS =====================
 class NotificationService {
   final _plugin = FlutterLocalNotificationsPlugin();
+
   Future<void> init() async {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     await _plugin.initialize(const InitializationSettings(android: android));
@@ -464,7 +465,6 @@ LinearGradient catGradient(CategoryItem? cat) {
   );
 }
 
-// صفحه انیمیشن ورود
 Route<T> fancyRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     pageBuilder: (_, __, ___) => page,
@@ -487,7 +487,6 @@ Route<T> fancyRoute<T>(Widget page) {
   );
 }
 
-// پس‌زمینه متحرک با گوی‌های شناور
 class AnimatedBackground extends StatefulWidget {
   final Widget child;
   const AnimatedBackground({super.key, required this.child});
@@ -541,19 +540,16 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
           ),
           child: Stack(
             children: [
-              // گوی اول - آبی
               Positioned(
                 top: -80 + math.sin(t) * 40,
                 right: -60 + math.cos(t) * 40,
                 child: _orb(const Color(0xFF00D2FF), 260, 0.25),
               ),
-              // گوی دوم - بنفش
               Positioned(
                 bottom: -60 + math.cos(t * 0.8) * 50,
                 left: -70 + math.sin(t * 0.8) * 50,
                 child: _orb(const Color(0xFF9D50BB), 280, 0.22),
               ),
-              // گوی سوم - صورتی
               Positioned(
                 top: 220 + math.sin(t * 1.2) * 30,
                 left: 40 + math.cos(t * 1.2) * 30,
@@ -581,7 +577,6 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
   }
 }
 
-// متن گرادیانی
 class GradientText extends StatelessWidget {
   final String text;
   final TextStyle style;
@@ -610,7 +605,6 @@ class GradientText extends StatelessWidget {
   }
 }
 
-// کارت شیشه‌ای
 class GlassBox extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
@@ -630,7 +624,7 @@ class GlassBox extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
@@ -662,7 +656,6 @@ class GlassBox extends StatelessWidget {
   }
 }
 
-// حلقه پیشرفت با درخشش
 class ProgressRing extends StatelessWidget {
   final double percent;
   final double size;
@@ -676,7 +669,6 @@ class ProgressRing extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // هاله درخشش
           Container(
             width: size,
             height: size,
@@ -742,10 +734,11 @@ class _RingPainter extends CustomPainter {
       ..strokeWidth = 9
       ..strokeCap = StrokeCap.round;
 
+    final clamped = progress.clamp(0.0, 1.0).toDouble();
     canvas.drawArc(
       rect,
       -1.5708,
-      2 * math.pi * progress.clamp(0.0, 1.0),
+      2 * math.pi * clamped,
       false,
       fg,
     );
@@ -821,7 +814,6 @@ class _HomeScreenState extends State<HomeScreen>
         child: SafeArea(
           child: Column(
             children: [
-              // Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Row(
@@ -860,8 +852,6 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ),
               ),
-
-              // Progress Card
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -905,8 +895,6 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
               ),
-
-              // Category chips
               SizedBox(
                 height: 46,
                 child: ListView(
@@ -935,7 +923,6 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ),
               ),
-
               if (filteredCat != null && filteredCat.subCategories.isNotEmpty)
                 SizedBox(
                   height: 44,
@@ -979,7 +966,6 @@ class _HomeScreenState extends State<HomeScreen>
                     ],
                   ),
                 ),
-
               if (tab == 1)
                 Padding(
                   padding:
@@ -1038,7 +1024,6 @@ class _HomeScreenState extends State<HomeScreen>
                     }),
                   ),
                 ),
-
               Expanded(
                 child: baseTasks.isEmpty
                     ? Center(
@@ -1071,7 +1056,6 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
       ),
-
       bottomNavigationBar: Container(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         decoration: BoxDecoration(
@@ -1109,8 +1093,6 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
       ),
-
-      // FAB پالسی با هاله نورانی
       floatingActionButton: AnimatedBuilder(
         animation: _fabCtrl,
         builder: (_, child) => Transform.scale(
@@ -1559,7 +1541,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ),
           ),
           const SizedBox(height: 16),
-
           GlassBox(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -1616,7 +1597,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
           GlassBox(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -1693,7 +1673,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
           GlassBox(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -1759,7 +1738,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
           GlassBox(
             padding: const EdgeInsets.all(14),
             child: Column(
