@@ -32,12 +32,48 @@ jobs:
           cp -r tmp_scaffold/android ./android
           rm -rf tmp_scaffold
 
-      - name: Patch build.gradle for Core Library Desugaring
+      - name: Patch Gradle and Kotlin settings
         run: |
           python3 - << 'PY'
           import os, re
 
-          # اولویت با فایل kts هست، اگر نبود Groovy رو ویرایش می‌کنیم
+          # 1. Update Gradle wrapper to a compatible version
+          wrapper_path = 'android/gradle/wrapper/gradle-wrapper.properties'
+          if os.path.exists(wrapper_path):
+              with open(wrapper_path) as f:
+                  content = f.read()
+              content = re.sub(
+                  r'distributionUrl=.*',
+                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
+                  content
+              )
+              with open(wrapper_path, 'w') as f:
+                  f.write(content)
+              print('Updated gradle-wrapper.properties')
+
+          # 2. Update Kotlin version in settings.gradle or settings.gradle.kts
+          for settings_file in ['android/settings.gradle', 'android/settings.gradle.kts']:
+              if os.path.exists(settings_file):
+                  with open(settings_file) as f:
+                      content = f.read()
+                  # Update Kotlin plugin version
+                  content = re.sub(
+                      r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"',
+                      'id "org.jetbrains.kotlin.android" version "1.9.24"',
+                      content
+                  )
+                  # Also handle Groovy syntax
+                  content = re.sub(
+                      r"id\s+'org\.jetbrains\.kotlin\.android'\s+version\s+'[^']+'",
+                      "id 'org.jetbrains.kotlin.android' version '1.9.24'",
+                      content
+                  )
+                  with open(settings_file, 'w') as f:
+                      f.write(content)
+                  print(f'Updated Kotlin version in {settings_file}')
+                  break
+
+          # 3. Patch build.gradle / build.gradle.kts for Core Library Desugaring
           if os.path.exists('android/app/build.gradle.kts'):
               p = 'android/app/build.gradle.kts'
               with open(p) as f: c = f.read()
