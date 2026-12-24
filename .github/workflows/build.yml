@@ -1,0 +1,120 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Create Android scaffold
+        run: |
+          flutter create --org com.arman.planner --project-name planner_pro --platforms=android tmp_scaffold
+          rm -rf android
+          cp -r tmp_scaffold/android ./android
+          rm -rf tmp_scaffold
+
+      - name: Patch Gradle and Kotlin
+        run: |
+          python3 - << 'PY'
+          import os, re
+          # Gradle 8.7
+          wp = 'android/gradle/wrapper/gradle-wrapper.properties'
+          if os.path.exists(wp):
+              with open(wp) as f: c = f.read()
+              c = re.sub(r'distributionUrl=.*', 'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip', c)
+              with open(wp, 'w') as f: f.write(c)
+
+          # Kotlin 1.9.24 (همراه با پرانتز یا بدون پرانتز)
+          for sf in ['android/settings.gradle', 'android/settings.gradle.kts']:
+              if os.path.exists(sf):
+                  with open(sf) as f: c = f.read()
+                  c = re.sub(r'id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)?\s*version\s*["\'][^"\']+["\']', 'id "org.jetbrains.kotlin.android" version "1.9.24"', c)
+                  with open(sf, 'w') as f: f.write(c)
+                  break
+
+          # Desugaring
+          for p in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+              if os.path.exists(p):
+                  with open(p) as f: c = f.read()
+                  if p.endswith('.kts'):
+                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
+                      if 'coreLibraryDesugaring' not in c:
+                          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+                  else:
+                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', c)
+                      if 'coreLibraryDesugaring' not in c:
+                          c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+                  with open(p, 'w') as f: f.write(c)
+                  break
+          PY
+
+      - name: Patch AndroidManifest
+        run: |
+          python3 - << 'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          with open(p) as f: m = f.read()
+          perms = '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <uses-permission android:name="android.permission.WAKE_LOCK"/>
+          '''
+          if 'POST_NOTIFICATIONS' not in m:
+              m = m.replace('<application', perms + '\n    <application', 1)
+          receivers = '''        <receiver android:exported="false"
+                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+              <receiver android:exported="false"
+                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                      <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                  </intent-filter>
+              </receiver>
+          '''
+          if 'ScheduledNotificationReceiver' not in m:
+              m = m.replace('</application>', receivers + '\n    </application>')
+          with open(p, 'w') as f: f.write(m)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          flutter build apk --release --verbose 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "================= REAL ERROR ================="
+            grep -i -E "error:|failed|exception|caused by|what went wrong" build.log | tail -n 50
+            echo "================= LAST 60 LINES ================="
+            tail -n 60 build.log
+            exit 1
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: planner-pro-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
