@@ -1,0 +1,84 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Create Android scaffold
+        run: |
+          flutter create --org com.arman.planner --project-name planner_pro --platforms=android tmp_scaffold
+          rm -rf android
+          cp -r tmp_scaffold/android ./android
+          rm -rf tmp_scaffold
+
+      - name: Patch build.gradle.kts
+        run: |
+          python3 - << 'PY'
+          import re
+          p = 'android/app/build.gradle.kts'
+          with open(p) as f: c = f.read()
+          c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
+          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+          with open(p, 'w') as f: f.write(c)
+          PY
+
+      - name: Patch AndroidManifest
+        run: |
+          python3 - << 'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          with open(p) as f: m = f.read()
+          perms = '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <uses-permission android:name="android.permission.WAKE_LOCK"/>
+          '''
+          m = m.replace('<application', perms + '\n    <application', 1)
+          receivers = '''        <receiver android:exported="false"
+                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+              <receiver android:exported="false"
+                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                      <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                  </intent-filter>
+              </receiver>
+          '''
+          m = m.replace('</application>', receivers + '\n    </application>')
+          with open(p, 'w') as f: f.write(m)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: planner-pro-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
