@@ -21,7 +21,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
+          flutter-version: '3.24.0'
           channel: 'stable'
           cache: true
 
@@ -32,14 +32,16 @@ jobs:
           cp -r tmp_scaffold/android ./android
           rm -rf tmp_scaffold
 
-      - name: Patch build.gradle.kts
+      - name: Patch build.gradle.kts for Core Library Desugaring
         run: |
           python3 - << 'PY'
           import re
           p = 'android/app/build.gradle.kts'
           with open(p) as f: c = f.read()
+          # Enable core library desugaring inside compileOptions
           c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
-          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+          # Add the required dependency
+          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
           with open(p, 'w') as f: f.write(c)
           PY
 
