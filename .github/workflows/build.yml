@@ -32,17 +32,36 @@ jobs:
           cp -r tmp_scaffold/android ./android
           rm -rf tmp_scaffold
 
-      - name: Patch build.gradle.kts for Core Library Desugaring
+      - name: Patch build.gradle for Core Library Desugaring
         run: |
           python3 - << 'PY'
-          import re
-          p = 'android/app/build.gradle.kts'
-          with open(p) as f: c = f.read()
-          # Enable core library desugaring inside compileOptions
-          c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
-          # Add the required dependency
-          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
-          with open(p, 'w') as f: f.write(c)
+          import os, re
+
+          # اولویت با فایل kts هست، اگر نبود Groovy رو ویرایش می‌کنیم
+          if os.path.exists('android/app/build.gradle.kts'):
+              p = 'android/app/build.gradle.kts'
+              with open(p) as f: c = f.read()
+              c = re.sub(
+                  r'compileOptions\s*\{',
+                  'compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
+                  c
+              )
+              c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              with open(p, 'w') as f: f.write(c)
+              print('Patched build.gradle.kts')
+          elif os.path.exists('android/app/build.gradle'):
+              p = 'android/app/build.gradle'
+              with open(p) as f: c = f.read()
+              c = re.sub(
+                  r'compileOptions\s*\{',
+                  'compileOptions {\n        coreLibraryDesugaringEnabled true',
+                  c
+              )
+              c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+              with open(p, 'w') as f: f.write(c)
+              print('Patched build.gradle')
+          else:
+              raise FileNotFoundError('No build.gradle or build.gradle.kts found!')
           PY
 
       - name: Patch AndroidManifest
