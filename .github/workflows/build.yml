@@ -9,17 +9,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
@@ -35,47 +32,63 @@ jobs:
       - name: Patch Android files
         run: |
           python3 - << 'PY'
-          import os, re
+          import pathlib, re
 
-          # --- 1. اصلاح اصلی: ارتقای Kotlin به 2.0.10 در settings.gradle ---
-          settings_path = 'android/settings.gradle'
-          if os.path.exists(settings_path):
-              with open(settings_path) as f:
-                  content = f.read()
-              # الگوی جدید: هم با apply false و هم بدون آن سازگار است
-              content = re.sub(
-                  r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)?\s*version\s*["\'])[^"\']+(["\'])',
-                  r'\g<1>2.0.10\g<2>',
-                  content
-              )
-              with open(settings_path, 'w') as f:
-                  f.write(content)
-              print('Kotlin version in settings.gradle patched to 2.0.10')
+          # 1. Kotlin 1.9.24 in settings.gradle
+          p = pathlib.Path('android/settings.gradle')
+          if p.exists():
+              t = p.read_text()
+              t = re.sub(r'(org\.jetbrains\.kotlin\.android[^\n]*?version\s+["\'])[^"\']+', r'\g<1>1.9.24', t)
+              p.write_text(t)
 
-          # --- 2. به‌روزرسانی Gradle wrapper به 8.7 (سازگار با Flutter 3.24) ---
-          wrapper_path = 'android/gradle/wrapper/gradle-wrapper.properties'
-          if os.path.exists(wrapper_path):
-              with open(wrapper_path) as f:
-                  content = f.read()
-              content = re.sub(
-                  r'distributionUrl=.*',
-                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
-                  content
-              )
-              with open(wrapper_path, 'w') as f:
-                  f.write(content)
-              print('Gradle wrapper patched to 8.7')
+          # 2. Gradle 8.7
+          p = pathlib.Path('android/gradle/wrapper/gradle-wrapper.properties')
+          t = p.read_text()
+          t = re.sub(r'distributionUrl=.*', 'distributionUrl=https://services.gradle.org/distributions/gradle-8.7-bin.zip', t)
+          p.write_text(t)
 
-          # --- 3. فعال‌سازی Core Library Desugaring با نسخه 2.0.4 ---
-          for p in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
-              if os.path.exists(p):
-                  with open(p) as f:
-                      c = f.read()
-                  if p.endswith('.kts'):
-                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
-                      if 'desugar_jdk_libs' not in c:
-                          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
-                  else:
-                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', c)
-                      if 'desugar_jdk_libs' not in c:
-                          c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs
+          # 3. Desugaring in app/build.gradle
+          p = pathlib.Path('android/app/build.gradle')
+          if p.exists():
+              t = p.read_text()
+              if 'coreLibraryDesugaringEnabled' not in t:
+                  t = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', t)
+              if 'desugar_jdk_libs' not in t:
+                  t += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
+              p.write_text(t)
+
+          # 4. Manifest permissions & receivers
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          t = p.read_text()
+          if 'POST_NOTIFICATIONS' not in t:
+              t = t.replace('<application', '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <application''', 1)
+          if 'ScheduledNotificationReceiver' not in t:
+              t = t.replace('</application>', '''        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+    </application>''')
+          p.write_text(t)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: planner-pro-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
