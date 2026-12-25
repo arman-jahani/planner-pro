@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -32,11 +32,28 @@ jobs:
           cp -r tmp_scaffold/android ./android
           rm -rf tmp_scaffold
 
-      - name: Patch Android files
+      - name: Patch Android build files
         run: |
           python3 - << 'PY'
           import os, re
 
+          # --- 1. 修复 Kotlin 版本 (核心修复) ---
+          # 将 settings.gradle 中的 Kotlin 版本固定为兼容的 1.7.20
+          settings_path = 'android/settings.gradle'
+          if os.path.exists(settings_path):
+              with open(settings_path) as f:
+                  content = f.read()
+              # 使用正则表达式查找并替换 org.jetbrains.kotlin.android 的版本
+              content = re.sub(
+                  r'id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'][^"\']+["\']',
+                  'id "org.jetbrains.kotlin.android" version "1.7.20"',
+                  content
+              )
+              with open(settings_path, 'w') as f:
+                  f.write(content)
+
+          # --- 2. 保持之前的 desugaring 修复 ---
+          # 为 flutter_local_notifications 插件添加核心库脱糖依赖
           for p in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
               if os.path.exists(p):
                   with open(p) as f:
@@ -53,6 +70,7 @@ jobs:
                       f.write(c)
                   break
 
+          # --- 3. 保持之前的 AndroidManifest 权限修复 ---
           mp = 'android/app/src/main/AndroidManifest.xml'
           with open(mp) as f:
               m = f.read()
@@ -64,6 +82,7 @@ jobs:
               m = m.replace('</application>', recvs + '    </application>')
           with open(mp, 'w') as f:
               f.write(m)
+          print("Patched Android build files successfully.")
           PY
 
       - name: Install dependencies
