@@ -31,7 +31,42 @@ jobs:
       - name: Build APK
         run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Upload APK to direct servers
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          echo "### 📥 لینک‌های دانلود مستقیم APK" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          # 1) Catbox
+          C1=$(curl -s --max-time 120 -F "reqtype=fileupload" -F "fileToUpload=@${APK}" https://catbox.moe/user/api.php || true)
+          echo "CATBOX: $C1"
+          if [[ "$C1" == http* ]]; then
+            echo "- [دانلود مستقیم ۱ (Catbox)]($C1)" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          # 2) Temp.sh
+          C2=$(curl -s --max-time 120 -T "${APK}" https://temp.sh/upload || true)
+          echo "TEMPSH: $C2"
+          if [[ "$C2" == http* ]]; then
+            echo "- [دانلود مستقیم ۲ (Temp.sh)]($C2)" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          # 3) Bashupload
+          C3=$(curl -s --max-time 120 -T "${APK}" https://bashupload.com/app-release.apk || true)
+          echo "BASHUPLOAD: $C3"
+          L3=$(echo "$C3" | grep -oE 'https?://[^ ]+' | head -n 1 || true)
+          if [[ "$L3" == http* ]]; then
+            echo "- [دانلود مستقیم ۳ (Bashupload)]($L3)" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          # 4) Litterbox (72 ساعت)
+          C4=$(curl -s --max-time 120 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@${APK}" https://litterbox.catbox.moe/resources/internals/api.php || true)
+          echo "LITTERBOX: $C4"
+          if [[ "$C4" == http* ]]; then
+            echo "- [دانلود مستقیم ۴ (Litterbox)]($C4)" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Artifact backup
         uses: actions/upload-artifact@v4
         with:
           name: planner-pro-apk
