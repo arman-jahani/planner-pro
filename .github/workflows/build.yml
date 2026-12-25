@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -32,28 +32,41 @@ jobs:
           cp -r tmp_scaffold/android ./android
           rm -rf tmp_scaffold
 
-      - name: Patch Android build files
+      - name: Patch Android files
         run: |
           python3 - << 'PY'
           import os, re
 
-          # --- 1. 修复 Kotlin 版本 (核心修复) ---
-          # 将 settings.gradle 中的 Kotlin 版本固定为兼容的 1.7.20
+          # --- 1. اصلاح اصلی: ارتقای Kotlin به 2.0.10 در settings.gradle ---
           settings_path = 'android/settings.gradle'
           if os.path.exists(settings_path):
               with open(settings_path) as f:
                   content = f.read()
-              # 使用正则表达式查找并替换 org.jetbrains.kotlin.android 的版本
+              # الگوی جدید: هم با apply false و هم بدون آن سازگار است
               content = re.sub(
-                  r'id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'][^"\']+["\']',
-                  'id "org.jetbrains.kotlin.android" version "1.7.20"',
+                  r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)?\s*version\s*["\'])[^"\']+(["\'])',
+                  r'\g<1>2.0.10\g<2>',
                   content
               )
               with open(settings_path, 'w') as f:
                   f.write(content)
+              print('Kotlin version in settings.gradle patched to 2.0.10')
 
-          # --- 2. 保持之前的 desugaring 修复 ---
-          # 为 flutter_local_notifications 插件添加核心库脱糖依赖
+          # --- 2. به‌روزرسانی Gradle wrapper به 8.7 (سازگار با Flutter 3.24) ---
+          wrapper_path = 'android/gradle/wrapper/gradle-wrapper.properties'
+          if os.path.exists(wrapper_path):
+              with open(wrapper_path) as f:
+                  content = f.read()
+              content = re.sub(
+                  r'distributionUrl=.*',
+                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
+                  content
+              )
+              with open(wrapper_path, 'w') as f:
+                  f.write(content)
+              print('Gradle wrapper patched to 8.7')
+
+          # --- 3. فعال‌سازی Core Library Desugaring با نسخه 2.0.4 ---
           for p in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
               if os.path.exists(p):
                   with open(p) as f:
@@ -65,44 +78,4 @@ jobs:
                   else:
                       c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', c)
                       if 'desugar_jdk_libs' not in c:
-                          c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
-                  with open(p, 'w') as f:
-                      f.write(c)
-                  break
-
-          # --- 3. 保持之前的 AndroidManifest 权限修复 ---
-          mp = 'android/app/src/main/AndroidManifest.xml'
-          with open(mp) as f:
-              m = f.read()
-          perms = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
-          if 'POST_NOTIFICATIONS' not in m:
-              m = m.replace('<application', perms + '    <application', 1)
-          recvs = '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n            </intent-filter>\n        </receiver>\n'
-          if 'ScheduledNotificationReceiver' not in m:
-              m = m.replace('</application>', recvs + '    </application>')
-          with open(mp, 'w') as f:
-              f.write(m)
-          print("Patched Android build files successfully.")
-          PY
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build APK
-        run: |
-          set +e
-          flutter build apk --release > build_output.txt 2>&1
-          STATUS=$?
-          if [ $STATUS -ne 0 ]; then
-            echo "================ REAL ERROR ================"
-            grep -n -E "Error:|error:|FAILURE|What went wrong|Execution failed|Caused by|requires|not found|Exception" build_output.txt | tail -n 40
-            echo "================ LAST 50 LINES ================"
-            tail -n 50 build_output.txt
-            exit $STATUS
-          fi
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: planner-pro-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+                          c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs
