@@ -9,10 +9,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_localizations:
-    sdk: flutter
-  shared_preferences: 2.2.2
-  intl: any
 
 flutter:
   uses-material-design: true
