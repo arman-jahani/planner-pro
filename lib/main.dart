@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -277,7 +276,19 @@ class _AddScreenState extends State<AddScreen> {
         const SizedBox(height: 14),
         Glass(child: Column(children: [
           ListTile(title: const Text('ساعت هشدار'), trailing: Text(_time.format(context), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF00D2FF))), onTap: () async { final p = await showTimePicker(context: context, initialTime: _time); if (p != null) setState(() => _time = p); }),
-          Wrap(spacing: 6, children: List.generate(7, (i) => FilterChip(label: Text(daysSh[i]), selected: _days.contains(i), onSelected: (v) => setState(() => v ? _days.add(i) : _days.remove(i))))),
+          Wrap(spacing: 6, children: List.generate(7, (i) => FilterChip(
+            label: Text(daysSh[i]),
+            selected: _days.contains(i),
+            onSelected: (v) {
+              setState(() {
+                if (v) {
+                  _days.add(i);
+                } else {
+                  _days.remove(i);
+                }
+              });
+            },
+          ))),
         ])),
         const SizedBox(height: 12),
         Glass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
