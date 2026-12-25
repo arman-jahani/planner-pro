@@ -37,61 +37,33 @@ jobs:
           python3 - << 'PY'
           import os, re
 
-          # Patch build.gradle (Groovy) or build.gradle.kts with 2.0.4 (compatible with AGP 8.1)
           for p in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
               if os.path.exists(p):
                   with open(p) as f:
                       c = f.read()
                   if p.endswith('.kts'):
-                      c = re.sub(
-                          r'compileOptions\s*\{',
-                          'compileOptions {\n            isCoreLibraryDesugaringEnabled = true',
-                          c
-                      )
+                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
                       if 'coreLibraryDesugaring' not in c:
                           c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
                   else:
-                      c = re.sub(
-                          r'compileOptions\s*\{',
-                          'compileOptions {\n            coreLibraryDesugaringEnabled true',
-                          c
-                      )
+                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', c)
                       if 'coreLibraryDesugaring' not in c:
                           c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
                   with open(p, 'w') as f:
                       f.write(c)
-                  print('Patched', p)
                   break
 
-          # Patch AndroidManifest.xml
           mp = 'android/app/src/main/AndroidManifest.xml'
           with open(mp) as f:
               m = f.read()
-          perms = '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-              <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-              <uses-permission android:name="android.permission.VIBRATE"/>
-              <uses-permission android:name="android.permission.WAKE_LOCK"/>
-          '''
+          perms = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
           if 'POST_NOTIFICATIONS' not in m:
-              m = m.replace('<application', perms + '\n    <application', 1)
-          receivers = '''        <receiver android:exported="false"
-                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
-              <receiver android:exported="false"
-                  android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
-                  <intent-filter>
-                      <action android:name="android.intent.action.BOOT_COMPLETED"/>
-                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
-                      <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                  </intent-filter>
-              </receiver>
-          '''
+              m = m.replace('<application', perms + '    <application', 1)
+          recvs = '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n            </intent-filter>\n        </receiver>\n'
           if 'ScheduledNotificationReceiver' not in m:
-              m = m.replace('</application>', receivers + '\n    </application>')
+              m = m.replace('</application>', recvs + '    </application>')
           with open(mp, 'w') as f:
               f.write(m)
-          print('Patched manifest')
           PY
 
       - name: Install dependencies
