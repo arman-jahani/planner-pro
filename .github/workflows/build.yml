@@ -43,11 +43,11 @@ jobs:
                       c = f.read()
                   if p.endswith('.kts'):
                       c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
-                      if 'coreLibraryDesugaring' not in c:
+                      if 'desugar_jdk_libs' not in c:
                           c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
                   else:
                       c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', c)
-                      if 'coreLibraryDesugaring' not in c:
+                      if 'desugar_jdk_libs' not in c:
                           c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
                   with open(p, 'w') as f:
                       f.write(c)
