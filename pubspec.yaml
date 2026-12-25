@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  shared_preferences: ^2.2.2
+  shared_preferences: 2.2.2
   intl: any
 
 flutter:
