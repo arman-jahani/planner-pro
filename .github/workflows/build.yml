@@ -32,46 +32,41 @@ jobs:
           cp -r tmp_scaffold/android ./android
           rm -rf tmp_scaffold
 
-      - name: Patch Gradle and Kotlin
+      - name: Patch Android files
         run: |
           python3 - << 'PY'
           import os, re
-          # Gradle 8.7
-          wp = 'android/gradle/wrapper/gradle-wrapper.properties'
-          if os.path.exists(wp):
-              with open(wp) as f: c = f.read()
-              c = re.sub(r'distributionUrl=.*', 'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip', c)
-              with open(wp, 'w') as f: f.write(c)
 
-          # Kotlin 1.9.24 (همراه با پرانتز یا بدون پرانتز)
-          for sf in ['android/settings.gradle', 'android/settings.gradle.kts']:
-              if os.path.exists(sf):
-                  with open(sf) as f: c = f.read()
-                  c = re.sub(r'id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)?\s*version\s*["\'][^"\']+["\']', 'id "org.jetbrains.kotlin.android" version "1.9.24"', c)
-                  with open(sf, 'w') as f: f.write(c)
-                  break
-
-          # Desugaring
-          for p in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+          # Patch build.gradle (Groovy) or build.gradle.kts with 2.0.4 (compatible with AGP 8.1)
+          for p in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
               if os.path.exists(p):
-                  with open(p) as f: c = f.read()
+                  with open(p) as f:
+                      c = f.read()
                   if p.endswith('.kts'):
-                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', c)
+                      c = re.sub(
+                          r'compileOptions\s*\{',
+                          'compileOptions {\n            isCoreLibraryDesugaringEnabled = true',
+                          c
+                      )
                       if 'coreLibraryDesugaring' not in c:
-                          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+                          c += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
                   else:
-                      c = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', c)
+                      c = re.sub(
+                          r'compileOptions\s*\{',
+                          'compileOptions {\n            coreLibraryDesugaringEnabled true',
+                          c
+                      )
                       if 'coreLibraryDesugaring' not in c:
-                          c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
-                  with open(p, 'w') as f: f.write(c)
+                          c += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
+                  with open(p, 'w') as f:
+                      f.write(c)
+                  print('Patched', p)
                   break
-          PY
 
-      - name: Patch AndroidManifest
-        run: |
-          python3 - << 'PY'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          with open(p) as f: m = f.read()
+          # Patch AndroidManifest.xml
+          mp = 'android/app/src/main/AndroidManifest.xml'
+          with open(mp) as f:
+              m = f.read()
           perms = '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
               <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
@@ -94,7 +89,9 @@ jobs:
           '''
           if 'ScheduledNotificationReceiver' not in m:
               m = m.replace('</application>', receivers + '\n    </application>')
-          with open(p, 'w') as f: f.write(m)
+          with open(mp, 'w') as f:
+              f.write(m)
+          print('Patched manifest')
           PY
 
       - name: Install dependencies
@@ -102,15 +99,15 @@ jobs:
 
       - name: Build APK
         run: |
-          set -o pipefail
-          flutter build apk --release --verbose 2>&1 | tee build.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            echo "================= REAL ERROR ================="
-            grep -i -E "error:|failed|exception|caused by|what went wrong" build.log | tail -n 50
-            echo "================= LAST 60 LINES ================="
-            tail -n 60 build.log
-            exit 1
+          set +e
+          flutter build apk --release > build_output.txt 2>&1
+          STATUS=$?
+          if [ $STATUS -ne 0 ]; then
+            echo "================ REAL ERROR ================"
+            grep -n -E "Error:|error:|FAILURE|What went wrong|Execution failed|Caused by|requires|not found|Exception" build_output.txt | tail -n 40
+            echo "================ LAST 50 LINES ================"
+            tail -n 50 build_output.txt
+            exit $STATUS
           fi
 
       - name: Upload APK
